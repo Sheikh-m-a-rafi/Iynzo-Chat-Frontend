@@ -7,6 +7,7 @@ import { tokenCache } from '@clerk/expo/token-cache'
 import { useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { Colors } from "../../constants/Colors";
+import React from "react";
 
 SplashScreen.preventAutoHideAsync();
 

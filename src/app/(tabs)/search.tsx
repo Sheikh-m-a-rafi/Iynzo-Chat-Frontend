@@ -1,28 +1,35 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, FlatList, Text, TextInput, TouchableOpacity, View } from 'react-native'
-import type { User as Iuser } from '../../../types'
-import { dummyUsers } from '@/assets/assets'
+import { ActivityIndicator, Alert, FlatList, Text, TextInput, TouchableOpacity, View } from 'react-native'
+import type { Conversation, User as Iuser } from '../../../types'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { styles } from '@/assets/styles/SearchScreen.styles'
 import { Ionicons } from '@expo/vector-icons'
 import { Colors } from '../../../constants/Colors'
 import { router, useRouter } from 'expo-router'
 import Avatar from '../../../components/Avatar'
+import React from 'react'
+import { api, useApp } from '../../../context/AppContext'
 
 export default function SearchScreen() {
 
   const [search, setSearch] = useState('')
   const [users, setUsers] = useState<Iuser[]>([])
   const [loading, setLoading] = useState(false)
-
   const router = useRouter()
+  const {setConversations, setSelectedConversation} = useApp()
 
   const fetchUsers = async () => {
     setLoading(true)
-    setTimeout(() => {
-      setUsers(dummyUsers)
-      setLoading(false)
-    }, 1000)
+    try {
+      const endpoint = search ? `/api/users/search?query=${search}` : "/api/users";
+      const {data} = await api.get<{success: boolean, users: Iuser[]}>(endpoint)
+
+      if(data.success) setUsers(data.users)
+        setLoading(false)
+
+    } catch (error) {
+      setTimeout(fetchUsers, 1000)
+    }
   }
 
   useEffect(() => {
@@ -30,7 +37,21 @@ export default function SearchScreen() {
     return () => clearTimeout(timer)
   }, [search])
 
-  const startchat = (user: Iuser) => {
+  const startchat = async (user: Iuser) => {
+    try {
+      const {data} = await api.get<{success: boolean; conversation: Conversation}>
+      (`/api/messages/conversations/with/${user._id}`)
+
+      if(data.success) {
+        setSelectedConversation(data.conversation);
+        setConversations((prev)=> (
+          prev.some((c)=> c._id = data.conversation._id) ? prev : [data.conversation, ...prev]))
+          router.push(`/chat/${data.conversation._id}`)
+      }
+
+    } catch (error) {
+      Alert.alert("Error", "Failed to open conversation");
+    }
     router.push(`/chat/${user._id}`)
   }
 

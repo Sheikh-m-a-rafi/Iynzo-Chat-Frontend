@@ -3,6 +3,7 @@ import { Text, TouchableOpacity, View } from 'react-native';
 import { Conversation } from '../types';
 import Avatar from './Avatar';
 import { formatTime } from '../utils/formatTime';
+import React from 'react';
 
 interface ConvoItemProps {
     convo : Conversation,
