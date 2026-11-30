@@ -1,12 +1,12 @@
 import { View, Text, FlatList, TouchableOpacity, Alert } from 'react-native'
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { styles } from '@/assets/styles/StoriesBar.styles'
 import { UserStory } from '../types';
-import { dummyStoriesData } from '@/assets/assets';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../constants/Colors';
 import * as ImagePicker from 'expo-image-picker';
 import Avatar from './Avatar';
+import { api, useApp } from '../context/AppContext';
 
 interface StorybarProps {
     onViewStory: (us: UserStory) => void
@@ -15,7 +15,11 @@ interface StorybarProps {
 export default function Storybar({onViewStory} : StorybarProps) {
 
     const [uploading, setUploading] = useState(false)
-    const { userStories } ={ userStories: dummyStoriesData}
+    const { userStories, fetchStories } = useApp()
+
+    useEffect(()=> {
+        fetchStories()
+    },[fetchStories])
 
     const pickAndUpload = async () => {
         const {status} = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -23,10 +27,12 @@ export default function Storybar({onViewStory} : StorybarProps) {
             Alert.alert("Permission Denied", "Allow access to your photos to upload stories.")
             return;
         }
+
         const result = await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ["images" , "videos"],
             quality: 0.8,
         })
+
         if(result.canceled || !result.assets[0]) return;
 
         const asset = result.assets[0];
@@ -38,9 +44,19 @@ export default function Storybar({onViewStory} : StorybarProps) {
         } as any);
 
         setUploading(true)
-        setTimeout(()=>{
+        try {
+            const {data} = await api.post("/api/stories", formData, {
+                headers: {"Content-Type": "multipart/form-data" }
+            })
+
+            if(data.success) fetchStories()
+
+        } catch (error: any) {
+            Alert.alert("Error", "Failed to post story");
+            console.log(error);
+        } finally {
             setUploading(false)
-        },2000)
+        }
 
     }
         

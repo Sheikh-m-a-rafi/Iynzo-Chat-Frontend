@@ -1,7 +1,6 @@
 import { View, Text, TouchableOpacity, KeyboardAvoidingView, Platform, ActivityIndicator, FlatList, Image, TextInput, Alert } from 'react-native'
 import React, { useEffect, useRef, useState } from 'react'
-import { useRouter } from 'expo-router'
-import { dummyConversationData, dummyMessages, dummyUserProfile, dummyUsers } from '@/assets/assets'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { styles } from '@/assets/styles/ChatScreen.styles'
 import { Ionicons } from '@expo/vector-icons'
@@ -11,29 +10,48 @@ import Avatar from '../../../components/Avatar'
 import Bubble from '../../../components/Bubble'
 import * as ImagePicker from 'expo-image-picker'
 import { LinearGradient } from 'expo-linear-gradient'
+import { api, useApp } from '../../../context/AppContext'
+import { Message, Conversation } from '../../../types'
 
 export default function ChatScreen() {
 
+  const {id} = useLocalSearchParams<{id: string}>()
   const router = useRouter()
 
-  let {auth, messages, users, selectedConversation, typingUsers} = {
-    auth: {user: dummyUserProfile},
-    messages: dummyMessages,
-    users: dummyUsers,
-    selectedConversation: dummyConversationData[0],
-    typingUsers: {
-      [dummyUsers[0]._id]: true,
-    },
-  }
+  let {auth, messages, conversations, users, selectedConversation, setSelectedConversation, 
+    typingUsers, setConversations, setMessages, sendWsEvent} = useApp();
 
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [loading, setLoading] = useState(false)
   const [mediaUri, setMediaUri] = useState<string | null>(null)
+  const [mediaName, setMediaName] = useState<string>("media.jpg")
+  const [mediaMime, setMediaMime] = useState<string>("image/jpeg")
 
   const flatListRef = useRef<FlatList>(null)
+  const typingTimerRef = useRef<ReturnType<typeof setTimeout>>(null)
 
   const partner = selectedConversation?.participant;
+
+  // Load messages for this conversation
+
+  useEffect(()=> {
+    if(!id) return;
+
+    setLoading(true)
+
+    const fetchMessages = ()=> {
+      api.get(`/api/messages/conversations/${id}/messages`).then(({data})=> {
+        if(data.success) {
+          setMessages(data.messages);
+          setLoading(false)
+        }
+      }).catch(()=> {
+        setTimeout(fetchMessages, 1000)
+      })
+    }
+    fetchMessages();
+  },[id])
 
   // Scroll to bottom when messages update
 
@@ -43,7 +61,30 @@ export default function ChatScreen() {
     }
   },[messages])
 
-  const deleteChat = () => {}
+  const deleteChat = () => {
+    const msg = `Delete this chat? This cannot be undone.`;
+    Alert.alert("Delete chat", msg, [
+      {text: "Cancel", style: "cancel"},
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async ()=> {
+          try {
+            const {data} = await api.delete(`/api/messages/conversations/${selectedConversation?._id}`)
+
+            if(data.success) {
+              setConversations((prev)=> prev.filter((c)=> c._id !== selectedConversation?._id))
+              setSelectedConversation(null);
+              router.back();
+            }
+
+          } catch (error) {
+            Alert.alert("Error", "Failed to delete chat");
+          }
+        }
+      }
+    ])
+  }
 
   const pickMedia = async () => {
     
@@ -63,21 +104,56 @@ export default function ChatScreen() {
         if (!result.canceled && result.assets[0]) {
           const asset = result.assets[0];
           setMediaUri(asset.uri)
+          setMediaMime(asset.mimeType || "iamge/jpeg");
+          setMediaName(asset.fileName || (asset.mimeType?.startsWith("video") ? "video.mp4" : "photo.jpg"))
         }
   }
 
   const send = async ()=> {
     if(!text.trim() && !mediaUri || !selectedConversation) return;
     setSending(true)
-    setTimeout(() => {
-      setSending(false)
-      setText('')
-      setMediaUri(null)
-    }, 500);
+    try {
+      const formData = new FormData();
+      formData.append("receiverId", partner!._id);
+
+      if(text.trim()) formData.append("text", text.trim());
+
+      if(mediaUri) {
+        formData.append("file", { uri: mediaUri, type: mediaMime, name: mediaName} as any);
+      }
+      const {data} = await api.post<{success: boolean; message: Message}>("/api/messages/send", formData, {
+        headers: {"Content-Type": "multipart/form-data"}
+      })
+
+      if(data.success) {
+        setMessages((prev)=> [...prev, data.message]);
+
+        const target = {receiverId: partner!._id};
+        sendWsEvent({type: "message", ...target, payload: data.message})
+        setText("")
+        setMediaUri(null)
+      }
+
+    } catch (err: any) {
+      Alert.alert("Error", err?.response?.data?.message || "Failed to send message");
+    } finally {
+      setLoading(false)
+    }
   }
 
   const handleTyping = (val: string) => {
     setText(val)
+
+    const target = { receiverId: partner?._id };
+    if(!target.receiverId) return;
+
+    sendWsEvent({type: "typing", ...target, isTyping: true})
+
+    if(typingTimerRef.current) clearTimeout(typingTimerRef.current)
+      typingTimerRef.current = setTimeout(()=> {
+        sendWsEvent({type: "typing", ...target, isTyping: false})
+      }, 1500)
+
   }
 
   // Typing indicator helpers

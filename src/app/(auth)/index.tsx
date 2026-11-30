@@ -9,6 +9,7 @@ import { Colors } from '../../../constants/Colors'
 import { TextInput } from 'react-native-gesture-handler'
 import {Ionicons} from '@expo/vector-icons'
 import { useClerk, useSignIn, useSignUp } from '@clerk/expo'
+import React from 'react'
 
 type Mode = "login" | "register"
 

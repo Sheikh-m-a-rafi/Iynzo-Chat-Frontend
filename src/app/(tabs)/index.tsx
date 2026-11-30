@@ -1,4 +1,3 @@
-import { dummyConversationData } from '@/assets/assets';
 import { styles } from '@/assets/styles/MessagesScreen.styles';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -11,23 +10,26 @@ import { Conversation, UserStory } from '../../../types';
 import Storybar from '../../../components/StoryBar';
 import StoryViewer from '../../../components/StoryViewer';
 import ConvoItem from '../../../components/ConvoItem';
+import { api, useApp } from '../../../context/AppContext';
+import React from 'react';
 
 export default function MessagesScreen() {
 
-  const [conversations, setConversations] = useState<Conversation[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [selectedstory, setSelectedStory] = useState<UserStory | null>(null);
+  const {setSelectedConversation, conversations, setConversations, selectedConversation} = useApp()
 
   const router = useRouter()
 
   const fetchConversations = async () => {
     setLoading(true);
-    setTimeout(() => {
-      setConversations(dummyConversationData as any)
+    api.get<{success: boolean; conversations: Conversation[]}>("/api/messages/conversations").then(({data})=> {
+      if(data.success) setConversations(data.conversations);
       setLoading(false)
-
-    }, 1000);
+    }).catch(()=> {
+      setTimeout(fetchConversations, 1000)
+    })
   };
 
   useEffect(() => {
@@ -41,6 +43,7 @@ export default function MessagesScreen() {
   ) : conversations;
 
   const openConvo = (c: Conversation) => {
+    setSelectedConversation(c);
     router.push(`/chat/${c._id}`);
   }
 
@@ -49,8 +52,7 @@ export default function MessagesScreen() {
 
     {/*Header*/}
     <View style={styles.header}>
-      <Text style={styles.title}>Conversations</Text>
-
+      <Text style={styles.title}>Conversation</Text>
       <View style={styles.headerRight}>
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{conversations.length}</Text>

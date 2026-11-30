@@ -162,9 +162,9 @@ export default function profile() {
               <Text style={styles.userName}>{profileName}</Text>
               <Text style={styles.userHandle}>@{profileHandle}</Text>
               <Text style={styles.userEmail}>{user?.email}</Text>
-              {user?.bio && 
+              {user?.bio ? (
                 <Text style={styles.userBio}>{profileBio}</Text>
-              }
+              ) : null}
             </View>
           )}
 
